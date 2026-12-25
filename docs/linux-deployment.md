@@ -2,8 +2,8 @@
 
 ## 当前目录
 
-- 源码：`/srv/diary.rfcode.top/source`，由 `hostxit` 账号管理。
-- 独立运行包：`/srv/diary.rfcode.top/app`，由系统用户 `rfcode-diary` 运行。
+- 源码：`/var/www/diary.rfcode.top/source`，由 `hostxit` 账号管理。
+- 独立运行包：`/var/www/diary.rfcode.top/app`，由系统用户 `rfcode-diary` 运行。
 - 环境配置：`/etc/rfcode/diary/app.env`，root 所有、权限 0600，不进入 Git。
 - 上传文件：`/var/lib/rfcode/diary/uploads`，通过运行包内 `public/uploads` 符号链接访问。
 - 运行缓存：`/var/cache/rfcode-diary`。
