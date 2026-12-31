@@ -9,7 +9,7 @@ import { AddVisitDialog } from "@/components/add-visit-dialog";
 import { AuthDialog } from "@/components/auth-dialog";
 import { ProfileEditDialog } from "@/components/profile-edit-dialog";
 import { Button } from "@/components/ui/button";
-import { Plus, Search, Filter, LogIn, LogOut } from "lucide-react";
+import { Plus, Search, Filter, LogIn, LogOut, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -329,8 +329,24 @@ export default function Home() {
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); if (desktop) setDesktopPage(1); }}
               placeholder="搜索地点、标签..."
-              className="rounded-xl border-pink-200 pl-10 focus:border-pink-400"
+              className="rounded-xl border-pink-200 pl-10 pr-10 focus:border-pink-400"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="清空搜索"
+                title="清空搜索"
+                onClick={(event) => {
+                  setSearchQuery("");
+                  setDebouncedSearch("");
+                  if (desktop) setDesktopPage(1);
+                  event.currentTarget.parentElement?.querySelector("input")?.focus();
+                }}
+                className="absolute inset-y-0 right-1 flex w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:text-pink-600 focus-visible:outline-2 focus-visible:outline-pink-400"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
           <Select value={filterType} onValueChange={(v) => { if (v) { setFilterType(v); setDesktopPage(1); } }}>
             <SelectTrigger className="w-[120px] rounded-xl border-pink-200">
