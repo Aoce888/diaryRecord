@@ -29,6 +29,7 @@ interface VisitCardProps {
   };
   currentUser: { id: string; name: string; avatar?: string } | null;
   onDelete?: () => void;
+  compact?: boolean;
 }
 
 const typeEmoji: Record<string, string> = {
@@ -41,7 +42,7 @@ const typeIcon: Record<string, typeof Utensils> = {
   playing: Gamepad2,
 };
 
-export function VisitCard({ visit, currentUser, onDelete }: VisitCardProps) {
+export function VisitCard({ visit, currentUser, onDelete, compact = false }: VisitCardProps) {
   const router = useRouter();
   const [showConfirm, setShowConfirm] = useState(false);
   const TypeIcon = typeIcon[visit.type] || Utensils;
@@ -52,6 +53,36 @@ export function VisitCard({ visit, currentUser, onDelete }: VisitCardProps) {
   const handleClick = () => {
     router.push(`/visit/${visit.id}`);
   };
+
+  if (compact) {
+    return (
+      <Card data-compact="true" role="link" tabIndex={0} aria-label={`查看${visit.name}`} onClick={handleClick}
+        onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); handleClick(); } }}
+        className="group relative grid h-full min-h-0 cursor-pointer grid-rows-[minmax(0,1fr)_4.75rem] gap-0 rounded-2xl border border-pink-100 bg-white p-0 shadow-sm ring-0 transition-shadow hover:border-pink-200 hover:shadow-md focus-visible:outline-2 focus-visible:outline-pink-400 [@media(max-height:680px)]:grid-rows-[minmax(0,1fr)_4rem]">
+        <div className="relative min-h-0 overflow-hidden bg-gradient-to-br from-pink-100 to-purple-100">
+          {visit.photos.length ? <Image src={visit.photos[0]} alt={visit.name} fill sizes="(min-width: 1200px) 360px, 30vw" className="object-cover transition-transform duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl">{emoji}</div>}
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2.5 pt-7">
+            <h2 className="truncate text-sm font-semibold text-white" title={visit.name}>{visit.name}</h2>
+          </div>
+          <span className="absolute left-2.5 top-2.5 rounded-lg bg-white/90 px-2 py-1 text-[10px] font-medium text-gray-700 [@media(max-height:680px)]:hidden">{emoji} {visit.type === "eating" ? "美食" : "游玩"}</span>
+          {isOwner && onDelete && <button type="button" aria-label={`删除${visit.name}`} onClick={event => { event.stopPropagation(); onDelete(); }} className="absolute right-2.5 top-2.5 flex size-7 items-center justify-center rounded-lg bg-white/90 text-rose-400 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="size-3.5" /></button>}
+        </div>
+        <CardContent className="min-w-0 px-3 py-2.5 [@media(max-height:680px)]:py-2">
+          <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
+            <span className="flex min-w-0 items-center gap-1 text-gray-500"><MapPin className="size-3 shrink-0 text-pink-400" /><span className="truncate" title={visit.location}>{visit.location || "未填写地点"}</span></span>
+            <span className="max-w-[45%] shrink-0 truncate rounded-md bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700" title={`¥${visit.cost}/人`}>¥{visit.cost}/人</span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <StarRating rating={visit.rating} size={12} />
+            <span className="flex items-center gap-1.5 text-[10px] text-gray-400">
+              {visit.creatorAvatar && <Image src={visit.creatorAvatar} alt={visit.creatorName} width={18} height={18} sizes="18px" className="size-[18px] rounded-full object-cover" />}
+              {format(new Date(visit.date), "MM月dd日", { locale: zhCN })}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card

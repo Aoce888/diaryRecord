@@ -367,9 +367,12 @@ export function AddVisitDialog({
           <Button
             onClick={handleSave}
             disabled={saving}
-            className="w-full rounded-xl bg-gradient-to-r from-pink-400 to-purple-400 py-6 text-lg font-bold text-white hover:from-pink-500 hover:to-purple-500"
+            className="h-12 w-full rounded-xl bg-gradient-to-r from-pink-400 to-purple-400 px-4 py-0 text-center text-lg font-bold leading-none text-white hover:from-pink-500 hover:to-purple-500"
           >
-            {saving ? "保存中..." : initialData ? "更新记录" : "添加记录 🎉"}
+            <span className="inline-flex items-center justify-center gap-1.5 leading-none">
+              <span>{saving ? "保存中..." : initialData ? "更新记录" : "添加记录"}</span>
+              {!saving && !initialData && <span aria-hidden="true" className="text-base leading-none">🎉</span>}
+            </span>
           </Button>
         </div>
       </DialogContent>

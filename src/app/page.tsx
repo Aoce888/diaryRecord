@@ -21,6 +21,8 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import Image from "next/image";
 import { toast } from "sonner";
+import { RecordPagination } from "@/components/record-pagination";
+import { cn } from "@/lib/utils";
 
 interface Visit {
   id: string;
@@ -71,6 +73,31 @@ export default function Home() {
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const filterRef = useRef("all");
+  const [desktop, setDesktop] = useState<boolean | null>(null);
+  const [desktopPage, setDesktopPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const requestRef = useRef(0);
+  const modeRef = useRef<boolean | null>(null);
+  const search = desktop ? debouncedSearch : "";
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)");
+    const update = () => {
+      modeRef.current = media.matches;
+      setDesktop(media.matches);
+      setDesktopPage(1);
+    };
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   // Auto-open login dialog when redirected with ?login=1
   useEffect(() => {
@@ -94,62 +121,76 @@ export default function Home() {
   }, []);
 
   const fetchVisits = useCallback(async () => {
+    if (desktop === null) return;
+    const requestId = ++requestRef.current;
     setLoading(true);
+    setLoadingMore(false);
     try {
       const params = new URLSearchParams();
-      if (filterType === "private") {
-        params.set("private", "true");
-      } else if (filterType !== "all") {
-        params.set("type", filterType);
+      if (filterType === "private") params.set("private", "true");
+      else if (filterType !== "all") params.set("type", filterType);
+      params.set("page", String(desktop ? desktopPage : 1));
+      if (desktop) {
+        params.set("limit", "9");
+        if (search) params.set("q", search);
       }
-      params.set("page", "1");
       const res = await apiFetch(`/api/visits?${params}`);
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "加载失败");
+      if (requestId !== requestRef.current) return;
+      const pages = data.totalPages || 0;
+      if (desktop && desktopPage > Math.max(1, pages)) {
+        setDesktopPage(Math.max(1, pages));
+        return;
+      }
       setVisits(data.visits || []);
-      setPage(1);
-      setHasMore(data.page < (data.totalPages || 1));
-    } catch (e) {
-      console.error("Failed to fetch visits:", e);
+      setPage(data.page);
+      setTotal(data.total || 0);
+      setTotalPages(pages);
+      setHasMore(data.page < pages);
+    } catch (error) {
+      if (requestId === requestRef.current) {
+        setVisits([]);
+        setTotal(0);
+        setTotalPages(0);
+        toast.error(error instanceof Error ? error.message : "加载失败，请重试");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
-  }, [filterType]);
+  }, [filterType, desktop, desktopPage, search]);
 
+  useEffect(() => { fetchUser(); }, [fetchUser]);
   useEffect(() => {
-    fetchUser();
     fetchVisits();
-  }, [fetchUser, fetchVisits]);
-
-  useEffect(() => {
-    filterRef.current = filterType;
-  }, [filterType]);
+    return () => { requestRef.current++; };
+  }, [fetchVisits]);
+  useEffect(() => { filterRef.current = filterType; }, [filterType]);
 
   const loadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || desktop) return;
     setLoadingMore(true);
-    const targetFilter = filterRef.current;
+    const targetFilter = filterType;
+    const requestId = requestRef.current;
     try {
       const params = new URLSearchParams();
-      if (filterType === "private") {
-        params.set("private", "true");
-      } else if (filterType !== "all") {
-        params.set("type", filterType);
-      }
+      if (filterType === "private") params.set("private", "true");
+      else if (filterType !== "all") params.set("type", filterType);
       params.set("page", String(page + 1));
       const res = await apiFetch(`/api/visits?${params}`);
       const data = await res.json();
-      // 请求在途时用户切换了筛选，丢弃过时结果
-      if (filterRef.current !== targetFilter) return;
-      setVisits((prev) => {
-        const ids = new Set(prev.map((v) => v.id));
+      if (!res.ok) throw new Error(data.error || "加载失败");
+      if (filterRef.current !== targetFilter || requestRef.current !== requestId || modeRef.current) return;
+      setVisits(prev => {
+        const ids = new Set(prev.map(v => v.id));
         return [...prev, ...(data.visits || []).filter((v: Visit) => !ids.has(v.id))];
       });
       setPage(data.page);
       setHasMore(data.page < (data.totalPages || 1));
-    } catch (e) {
-      console.error("Failed to load more visits:", e);
+    } catch {
+      if (requestId === requestRef.current) toast.error("加载失败，请重试");
     } finally {
-      setLoadingMore(false);
+      if (requestId === requestRef.current) setLoadingMore(false);
     }
   };
 
@@ -163,10 +204,11 @@ export default function Home() {
       }),
     });
     if (res.ok) {
-      fetchVisits();
+      if (desktop && desktopPage !== 1) setDesktopPage(1);
+      else await fetchVisits();
     } else {
       const err = await res.json();
-      toast.error(err.error || "保存失败");
+      throw new Error(err.error || "保存失败");
     }
   };
 
@@ -193,10 +235,12 @@ export default function Home() {
   const handleLogout = async () => {
     await apiFetch("/api/auth/logout", { method: "POST" });
     setUser(null);
+    setFilterType("all");
+    setDesktopPage(1);
     toast.success("已退出");
   };
 
-  const filteredVisits = visits.filter((v) =>
+  const filteredVisits = desktop ? visits : visits.filter((v) =>
     searchQuery
       ? v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         v.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -206,10 +250,10 @@ export default function Home() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50">
+    <div data-layout={desktop ? "paged" : "feed"} className={cn("bg-gradient-to-br from-pink-50 via-white to-purple-50", desktop ? "flex h-dvh flex-col overflow-hidden" : "min-h-screen")}>
       {/* Header */}
-      <header className="sticky top-0 z-10 border-b border-pink-100 bg-white/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-10 shrink-0 border-b border-pink-100 bg-white/80 backdrop-blur-md">
+        <div className={cn("mx-auto flex items-center justify-between px-4 py-3", desktop ? "w-full max-w-6xl" : "max-w-5xl")}>
           <button
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             className="cursor-pointer text-left text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-purple-500 hover:opacity-80 sm:text-2xl"
@@ -243,11 +287,12 @@ export default function Home() {
                 </button>
                 <Button
                   onClick={() => setDialogOpen(true)}
-                  className="rounded-xl bg-gradient-to-r from-pink-400 to-purple-400 font-bold text-white hover:from-pink-500 hover:to-purple-500"
+                  aria-label="新增记录"
+                  className="h-8 gap-1.5 rounded-xl bg-gradient-to-r from-pink-400 to-purple-400 px-3 py-0 text-center font-bold leading-none text-white hover:from-pink-500 hover:to-purple-500"
                   size="sm"
                 >
-                  <Plus size={16} className="sm:mr-1" />
-                  <span className="hidden sm:inline">新增</span>
+                  <Plus className="size-4" aria-hidden="true" />
+                  <span className="hidden leading-none sm:inline-flex sm:items-center">新增</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -273,7 +318,7 @@ export default function Home() {
       </header>
 
       {/* Filters */}
-      <div className="mx-auto max-w-5xl px-4 py-4">
+      <div className={cn("mx-auto w-full shrink-0 px-4", desktop ? "max-w-6xl py-3" : "max-w-5xl py-4")}>
         <div className="flex flex-wrap gap-3">
           <div className="relative flex-1 min-w-[200px]">
             <Search
@@ -282,15 +327,15 @@ export default function Home() {
             />
             <Input
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); if (desktop) setDesktopPage(1); }}
               placeholder="搜索地点、标签..."
               className="rounded-xl border-pink-200 pl-10 focus:border-pink-400"
             />
           </div>
-          <Select value={filterType} onValueChange={(v) => v && setFilterType(v)}>
+          <Select value={filterType} onValueChange={(v) => { if (v) { setFilterType(v); setDesktopPage(1); } }}>
             <SelectTrigger className="w-[120px] rounded-xl border-pink-200">
               <Filter size={16} className="mr-2 text-pink-400" />
-              <SelectValue />
+              <SelectValue>{filterType === "all" ? "全部" : filterType === "eating" ? "🍜 美食" : filterType === "playing" ? "🎮 游玩" : "🔒 私密"}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部</SelectItem>
@@ -303,29 +348,30 @@ export default function Home() {
       </div>
 
       {/* Visit Cards */}
-      <main className="mx-auto max-w-5xl px-4 pb-20">
+      <main aria-busy={loading} className={cn("mx-auto w-full px-4", desktop ? "min-h-0 max-w-6xl flex-1 pb-3" : "max-w-5xl pb-20")}>
         {loading ? (
-          <div className="flex items-center justify-center py-20">
+          <div className={cn("flex items-center justify-center", desktop ? "h-full" : "py-20")}>
             <div className="text-4xl animate-bounce">🍜</div>
           </div>
         ) : filteredVisits.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
+          <div className={cn("flex flex-col items-center justify-center text-center", desktop ? "h-full" : "py-20")}>
             <div className="mb-4 text-6xl">📝</div>
-            <p className="text-lg text-gray-400">还没有记录，{user ? '点击「新增」开始记录吧！' : '登录后开始记录吧！'}</p>
+            <p className="text-lg text-gray-400">{searchQuery ? "没有找到匹配的记录，试试其他关键词" : user ? "还没有记录，点击「新增」开始记录吧！" : "还没有记录，登录后开始记录吧！"}</p>
           </div>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div data-slot="visit-grid" className={cn("grid", desktop ? "h-full min-h-0 grid-cols-3 grid-rows-3 gap-3" : "gap-4 sm:grid-cols-2 lg:grid-cols-3")}>
               {filteredVisits.map((visit) => (
                 <VisitCard
                   key={visit.id}
                   visit={visit}
                   currentUser={user}
+                  compact={desktop === true}
                   onDelete={visit.creatorId === user?.id ? () => handleDelete(visit.id) : undefined}
                 />
               ))}
             </div>
-            <div className="mt-8 flex justify-center pb-4">
+            {!desktop && <div className="mt-8 flex justify-center pb-4">
               {hasMore ? (
                 <Button
                   onClick={loadMore}
@@ -338,10 +384,12 @@ export default function Home() {
               ) : (
                 <p className="text-sm text-gray-400">已经到底啦~</p>
               )}
-            </div>
+            </div>}
           </>
         )}
       </main>
+
+      {desktop && <RecordPagination page={desktopPage} totalPages={totalPages} total={total} loading={loading} onChange={setDesktopPage} />}
 
       {/* Add Dialog */}
       <AddVisitDialog

@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { checkUserTextSecurity } from "@/lib/wechat-security";
+import { positiveInteger } from "@/lib/pagination";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type");
   const status = searchParams.get("status"); // "trash" | undefined
-  const page = parseInt(searchParams.get("page") || "1");
-  const limit = parseInt(searchParams.get("limit") || "20");
+  const page = positiveInteger(searchParams.get("page"), 1, 1_000_000);
+  const limit = positiveInteger(searchParams.get("limit"), 20, 100);
+  const query = (searchParams.get("q") || "").trim().slice(0, 100);
 
   try {
     const where: Record<string, unknown> = {};
@@ -79,13 +81,23 @@ export async function GET(request: Request) {
       }
     }
 
+    if (query) {
+      // AND preserves the existing private/circle authorization filters.
+      where.AND = [{ OR: [
+        { name: { contains: query } },
+        { location: { contains: query } },
+        { tags: { contains: query } },
+        { creator: { name: { contains: query } } },
+      ] }];
+    }
+
     const [visits, total] = await Promise.all([
       prisma.visit.findMany({
         where,
         include: {
           creator: { select: { id: true, name: true, avatar: true } },
         },
-        orderBy: { date: "desc" },
+        orderBy: [{ date: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),
