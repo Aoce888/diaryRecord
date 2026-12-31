@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -71,8 +73,8 @@ export default function VisitDetail({ params }: { params: Promise<{ id: string }
       try {
         const { id } = await params;
         const [visitRes, meRes] = await Promise.all([
-          fetch(`/api/visits/${id}`),
-          fetch("/api/auth/me"),
+          apiFetch(`/api/visits/${id}`),
+          apiFetch("/api/auth/me"),
         ]);
 
         if (!visitRes.ok) {
@@ -95,7 +97,7 @@ export default function VisitDetail({ params }: { params: Promise<{ id: string }
           setEditStatus("editor");
         } else {
           // Check if has pending request
-          const reqRes = await fetch(`/api/visits/${id}/edit-requests`);
+          const reqRes = await apiFetch(`/api/visits/${id}/edit-requests`);
           if (reqRes.ok) {
             const requests = await reqRes.json();
             const pending = requests.find((r: any) => r.requesterId === me.id && r.status === "pending");
@@ -117,7 +119,7 @@ export default function VisitDetail({ params }: { params: Promise<{ id: string }
   const handleDelete = async () => {
     if (!visit || !confirm("确定要删除这条记录吗？")) return;
     try {
-      const res = await fetch(`/api/visits/${visit.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/visits/${visit.id}`, { method: "DELETE" });
       if (res.ok) {
         toast.success("删除成功 🗑️");
         router.push("/");
@@ -132,7 +134,7 @@ export default function VisitDetail({ params }: { params: Promise<{ id: string }
   const handleUpdate = async (data: any) => {
     if (!visit) return;
     try {
-      const res = await fetch(`/api/visits/${visit.id}`, {
+      const res = await apiFetch(`/api/visits/${visit.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...data, date: data.date.toISOString() }),
@@ -154,7 +156,7 @@ export default function VisitDetail({ params }: { params: Promise<{ id: string }
     if (!visit || !user) return;
     setApplying(true);
     try {
-      const res = await fetch(`/api/visits/${visit.id}/edit-requests`, {
+      const res = await apiFetch(`/api/visits/${visit.id}/edit-requests`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });

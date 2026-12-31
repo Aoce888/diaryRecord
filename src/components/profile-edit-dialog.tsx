@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { useState } from "react";
 import Image from "next/image";
 import {
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { User, Camera } from "lucide-react";
 import { toast } from "sonner";
-import { uploadImage } from "@/lib/qiniu-uploader";
+import { uploadImage } from "@/lib/media-uploader";
 
 interface ProfileEditDialogProps {
   open: boolean;
@@ -50,7 +52,7 @@ export function ProfileEditDialog({
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/me", {
+      const res = await apiFetch("/api/auth/me", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, avatar }),

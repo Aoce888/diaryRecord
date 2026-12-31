@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { useState } from "react";
 import Image from "next/image";
 import {
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Mail, Lock, User, Camera } from "lucide-react";
 import { toast } from "sonner";
-import { uploadTempAvatar } from "@/lib/qiniu-uploader";
+import { uploadTempAvatar } from "@/lib/media-uploader";
 
 interface AuthDialogProps {
   open: boolean;
@@ -50,7 +52,7 @@ export function AuthDialog({ open, onOpenChange, onAuthSuccess }: AuthDialogProp
         ? { email, password }
         : { email, password, name, avatar };
 
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

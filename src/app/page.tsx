@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { VisitCard } from "@/components/visit-card";
@@ -81,7 +83,7 @@ export default function Home() {
 
   const fetchUser = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/me");
+      const res = await apiFetch("/api/auth/me");
       const data = await res.json();
       setUser(data);
     } catch {
@@ -101,7 +103,7 @@ export default function Home() {
         params.set("type", filterType);
       }
       params.set("page", "1");
-      const res = await fetch(`/api/visits?${params}`);
+      const res = await apiFetch(`/api/visits?${params}`);
       const data = await res.json();
       setVisits(data.visits || []);
       setPage(1);
@@ -134,7 +136,7 @@ export default function Home() {
         params.set("type", filterType);
       }
       params.set("page", String(page + 1));
-      const res = await fetch(`/api/visits?${params}`);
+      const res = await apiFetch(`/api/visits?${params}`);
       const data = await res.json();
       // 请求在途时用户切换了筛选，丢弃过时结果
       if (filterRef.current !== targetFilter) return;
@@ -152,7 +154,7 @@ export default function Home() {
   };
 
   const handleSave = async (data: VisitFormData) => {
-    const res = await fetch("/api/visits", {
+    const res = await apiFetch("/api/visits", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -175,7 +177,7 @@ export default function Home() {
   const handleDelete = async (visitId: string) => {
     if (!confirm("确定要删除这条记录吗？")) return;
     try {
-      const res = await fetch(`/api/visits/${visitId}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/visits/${visitId}`, { method: "DELETE" });
       if (res.ok) {
         toast.success("删除成功 🗑️");
         fetchVisits();
@@ -189,7 +191,7 @@ export default function Home() {
   };
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await apiFetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     toast.success("已退出");
   };
