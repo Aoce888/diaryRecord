@@ -11,7 +11,7 @@
 - Nginx：`/etc/nginx/conf.d/diary.rfcode.top.conf`。
 - HTTPS：`/etc/letsencrypt/live/diary.rfcode.top/`。
 
-## 自有资源存储与 Find 预览
+## 自有资源存储
 
 网页和小程序统一向 `POST /api/upload` 提交 multipart 文件，字段为 `file` 和 `subDir`（`photos` 或 `avatars`）。登录身份由 Cookie 或 Bearer token 提供，存储路径由后端生成。返回 `{ key, url }`；客户端必须使用返回的完整 URL，不拼接存储服务地址。
 
@@ -24,16 +24,13 @@ MEDIA_PUBLIC_URL=https://cdn.rfcode.top
 
 资源目录独立于应用发布目录。更换存储时保留域名和对象 key，即可维持旧图片 URL。上传只接收最长 10 MB 的 JPEG、PNG、GIF、WebP、AVIF，文件扩展名按文件签名确定。照片上传必须登录；注册前头像可以使用 `subDir=avatars` 和 `purpose=temporary-avatar`，只写入随机命名的临时头像目录。
 
-`GET /api/upload-token` 仅在显式设置 `LEGACY_QINIU_UPLOADS=1` 时提供旧客户端的七牛凭证，默认返回 410。切换时先部署兼容后端并配置资源域名，再发布新版小程序；旧版小程序退出使用前，不应直接禁用其上传接口。正式切换前核对七牛所有对象完整性并再次同步增量，不删除七牛原文件。
+`GET /api/upload-token` 仅在显式设置 `LEGACY_QINIU_UPLOADS=1` 时提供旧客户端的七牛凭证，默认返回 410。正式版本已停止签发七牛上传凭证，旧版直传客户端需要更新。七牛原文件保留，资源文件路径与旧图片链接保持一致。
 
-本轮先发布到 `https://find.rfcode.top/diary/`：
+新版已正式部署到 `https://diary.rfcode.top/`，不设置预览 base path。Find 的 `/diary` 预览入口和 `rfcode-diary-preview` 服务已退役，生产继续使用 `diary_db`，不导入预览数据。
 
-- 构建设置 `NEXT_PUBLIC_BASE_PATH=/diary` 和 `DIARY_STANDALONE=1`。
-- 运行包：`/var/www/diary.rfcode.top/preview`；服务：`rfcode-diary-preview`，只监听 `127.0.0.1:3003`。
-- 配置：`/etc/rfcode/diary-preview/app.env`，独立数据库 `diary_preview`、独立 JWT 密钥。
-- 测试上传：`/var/lib/rfcode/diary-preview/media`，访问入口为 `https://find.rfcode.top/diary/media/`。
-- 预览仅新增 Find 的 `/diary` 路由，正式 Diary 运行包、生产数据库和 CDN DNS 保持不变。
-- 正式部署必须不带预览 base path 重新构建。小程序正常发布地址仍为 `https://diary.rfcode.top`，真机预览可暂时把 `app.js` 的 `apiBaseUrl` 指向 `https://find.rfcode.top/diary`，不要将预览地址作为正式发布配置推送。
+生产配置使用 `MEDIA_ROOT=/var/www/cdn.rfcode.top`、`MEDIA_PUBLIC_URL=https://cdn.rfcode.top` 和 `LEGACY_QINIU_UPLOADS=0`。systemd 仅额外开放 `public/diaryRecord` 子目录的写权限。CDN 域名已通过 Cloudflare 橙云提供本机静态文件。
+
+小程序源码：`/var/www/diary.rfcode.top/diaryRecord-wx/`。生产 API 地址仍为 `https://diary.rfcode.top`，需要将仓库中的新版小程序上传并发布，源码推送不等于微信版本发布。
 
 定向测试：
 
