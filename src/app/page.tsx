@@ -83,7 +83,7 @@ export default function Home() {
   const search = desktop ? debouncedSearch : "";
 
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)");
+    const media = window.matchMedia("(min-width: 1200px)");
     const update = () => {
       modeRef.current = media.matches;
       setDesktop(media.matches);
@@ -360,7 +360,7 @@ export default function Home() {
           </div>
         ) : (
           <>
-            <div data-slot="visit-grid" className={cn("grid", desktop ? "h-full min-h-0 grid-cols-3 grid-rows-3 gap-3" : "gap-4 sm:grid-cols-2 lg:grid-cols-3")}>
+            <div data-slot="visit-grid" className={cn("grid", desktop ? "h-full min-h-0 grid-cols-3 grid-rows-3 gap-3" : "gap-4 min-[600px]:grid-cols-2")}>
               {filteredVisits.map((visit) => (
                 <VisitCard
                   key={visit.id}
