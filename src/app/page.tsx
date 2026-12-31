@@ -72,6 +72,9 @@ export default function Home() {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const loadMoreSentinel = useRef<HTMLDivElement | null>(null);
+  const loadMoreLock = useRef<number | null>(null);
   const filterRef = useRef("all");
   const [desktop, setDesktop] = useState<boolean | null>(null);
   const [desktopPage, setDesktopPage] = useState(1);
@@ -80,7 +83,7 @@ export default function Home() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const requestRef = useRef(0);
   const modeRef = useRef<boolean | null>(null);
-  const search = desktop ? debouncedSearch : "";
+  const search = debouncedSearch;
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1200px)");
@@ -125,15 +128,14 @@ export default function Home() {
     const requestId = ++requestRef.current;
     setLoading(true);
     setLoadingMore(false);
+    setLoadMoreError(false);
     try {
       const params = new URLSearchParams();
       if (filterType === "private") params.set("private", "true");
       else if (filterType !== "all") params.set("type", filterType);
       params.set("page", String(desktop ? desktopPage : 1));
-      if (desktop) {
-        params.set("limit", "9");
-        if (search) params.set("q", search);
-      }
+      params.set("limit", "9");
+      if (search) params.set("q", search);
       const res = await apiFetch(`/api/visits?${params}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "加载失败");
@@ -167,9 +169,11 @@ export default function Home() {
   }, [fetchVisits]);
   useEffect(() => { filterRef.current = filterType; }, [filterType]);
 
-  const loadMore = async () => {
-    if (loadingMore || !hasMore || desktop) return;
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || loadMoreLock.current === requestRef.current || !hasMore || desktop) return;
+    loadMoreLock.current = requestRef.current;
     setLoadingMore(true);
+    setLoadMoreError(false);
     const targetFilter = filterType;
     const requestId = requestRef.current;
     try {
@@ -177,6 +181,8 @@ export default function Home() {
       if (filterType === "private") params.set("private", "true");
       else if (filterType !== "all") params.set("type", filterType);
       params.set("page", String(page + 1));
+      params.set("limit", "9");
+      if (search) params.set("q", search);
       const res = await apiFetch(`/api/visits?${params}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "加载失败");
@@ -188,11 +194,24 @@ export default function Home() {
       setPage(data.page);
       setHasMore(data.page < (data.totalPages || 1));
     } catch {
-      if (requestId === requestRef.current) toast.error("加载失败，请重试");
+      if (requestId === requestRef.current) {
+        setLoadMoreError(true);
+        toast.error("加载失败，请点击重试");
+      }
     } finally {
+      if (loadMoreLock.current === requestId) loadMoreLock.current = null;
       if (requestId === requestRef.current) setLoadingMore(false);
     }
-  };
+  }, [loading, loadingMore, hasMore, desktop, filterType, page, search]);
+
+  useEffect(() => {
+    if (desktop !== false || loading || loadingMore || loadMoreError || !hasMore || !loadMoreSentinel.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void loadMore();
+    }, { rootMargin: "240px 0px" });
+    observer.observe(loadMoreSentinel.current);
+    return () => observer.disconnect();
+  }, [desktop, loading, loadingMore, loadMoreError, hasMore, loadMore]);
 
   const handleSave = async (data: VisitFormData) => {
     const res = await apiFetch("/api/visits", {
@@ -240,14 +259,7 @@ export default function Home() {
     toast.success("已退出");
   };
 
-  const filteredVisits = desktop ? visits : visits.filter((v) =>
-    searchQuery
-      ? v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        v.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        v.tags.some((t) => t.includes(searchQuery)) ||
-        v.creatorName.toLowerCase().includes(searchQuery.toLowerCase())
-      : true
-  );
+  const filteredVisits = visits;
 
   return (
     <div data-layout={desktop ? "paged" : "feed"} className={cn("bg-gradient-to-br from-pink-50 via-white to-purple-50", desktop ? "flex h-dvh flex-col overflow-hidden" : "min-h-screen")}>
@@ -387,7 +399,7 @@ export default function Home() {
                 />
               ))}
             </div>
-            {!desktop && <div className="mt-8 flex justify-center pb-4">
+            {!desktop && <div ref={loadMoreSentinel} className="mt-8 flex justify-center pb-4" aria-live="polite">
               {hasMore ? (
                 <Button
                   onClick={loadMore}
@@ -395,7 +407,7 @@ export default function Home() {
                   variant="outline"
                   className="rounded-xl border-pink-200 text-pink-500 hover:bg-pink-50"
                 >
-                  {loadingMore ? "加载中..." : "加载更多"}
+                  {loadingMore ? "加载中..." : loadMoreError ? "加载失败，点击重试" : "加载更多"}
                 </Button>
               ) : (
                 <p className="text-sm text-gray-400">已经到底啦~</p>
